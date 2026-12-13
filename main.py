@@ -20,22 +20,33 @@ from hardware import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
 
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434").rstrip("/")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
+OLLAMA_URL = os.getenv(
+    "OLLAMA_URL",
+    "http://localhost:11434"
+).rstrip("/")
 
-app = FastAPI(title="Hardware Q&A Assistant", version="1.0.0")
+OLLAMA_MODEL = os.getenv(
+    "OLLAMA_MODEL",
+    "llama3.2:1b"
+)
+
+app = FastAPI(
+    title="Hardware Q&A Assistant",
+    version="1.0.0"
+)
 
 app.mount(
     "/static",
-    StaticFiles(directory=BASE_DIR / "static"),
-    name="static",
+    StaticFiles(directory=STATIC_DIR),
+    name="static"
 )
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    history: list[dict[str, str]] = Field(default_factory=list)
+    history: list[dict[str, Any]] = Field(default_factory=list)
 
 
 TOOLS = [
@@ -47,9 +58,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
+                "required": []
+            }
+        }
     },
     {
         "type": "function",
@@ -59,9 +70,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
+                "required": []
+            }
+        }
     },
     {
         "type": "function",
@@ -71,9 +82,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
+                "required": []
+            }
+        }
     },
     {
         "type": "function",
@@ -83,9 +94,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
+                "required": []
+            }
+        }
     },
     {
         "type": "function",
@@ -95,9 +106,9 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
+                "required": []
+            }
+        }
     },
     {
         "type": "function",
@@ -107,10 +118,10 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {},
-                "required": [],
-            },
-        },
-    },
+                "required": []
+            }
+        }
+    }
 ]
 
 
@@ -120,7 +131,7 @@ TOOL_FUNCTIONS = {
     "get_storage_info": get_storage_info,
     "get_gpu_info": get_gpu_info,
     "get_motherboard_memory_info": get_motherboard_memory_info,
-    "get_all_hardware": get_all_hardware,
+    "get_all_hardware": get_all_hardware
 }
 
 
@@ -130,9 +141,10 @@ You are a careful Linux hardware assistant.
 You MUST call the relevant hardware inspection tool before answering
 questions about this machine.
 
-Never guess hardware specifications. Use only facts returned by tools.
+Never guess hardware specifications.
+Use only facts returned by the inspection tools.
 
-If a field is missing, permission denied, or marked unavailable,
+If a field is missing, permission denied, or unavailable,
 clearly explain that to the user.
 
 Do not claim that a device is upgradeable unless the collected data supports it.
@@ -178,7 +190,7 @@ def run_tool(name: str) -> dict[str, Any]:
 
 @app.get("/")
 def home():
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/api/health")
@@ -186,7 +198,7 @@ def health():
     try:
         response = requests.get(
             f"{OLLAMA_URL}/api/tags",
-            timeout=5,
+            timeout=5
         )
 
         response.raise_for_status()
@@ -195,7 +207,7 @@ def health():
             "status": "ok",
             "ollama_connected": True,
             "model": OLLAMA_MODEL,
-            "detail": "Ollama connected",
+            "detail": "Ollama connected"
         }
 
     except requests.RequestException as exc:
@@ -203,7 +215,7 @@ def health():
             "status": "ok",
             "ollama_connected": False,
             "model": OLLAMA_MODEL,
-            "detail": str(exc),
+            "detail": str(exc)
         }
 
 
@@ -215,49 +227,44 @@ def system_summary():
     except Exception as exc:
         raise HTTPException(
             status_code=500,
-            detail=f"Hardware inspection failed: {exc}",
+            detail=f"Hardware inspection failed: {exc}"
         )
 
 
 @app.post("/api/chat")
 def chat(request: ChatRequest):
-
     user_text = request.message.strip()
 
     if not user_text:
         raise HTTPException(
             status_code=400,
-            detail="Please enter a question.",
+            detail="Please enter a question."
         )
 
     messages = [
         {
             "role": "system",
-            "content": SYSTEM_PROMPT,
+            "content": SYSTEM_PROMPT
         }
     ]
 
-    # Keep only valid conversation history.
     for item in request.history[-10:]:
-
         role = item.get("role")
         content = item.get("content", "")
 
         if role in ("user", "assistant") and isinstance(content, str):
             messages.append({
                 "role": role,
-                "content": content[:2000],
+                "content": content[:2000]
             })
 
     messages.append({
         "role": "user",
-        "content": user_text,
+        "content": user_text
     })
 
     try:
-
         for _ in range(5):
-
             response = requests.post(
                 f"{OLLAMA_URL}/api/chat",
                 json={
@@ -266,10 +273,10 @@ def chat(request: ChatRequest):
                     "tools": TOOLS,
                     "stream": False,
                     "options": {
-                        "temperature": 0.1,
-                    },
+                        "temperature": 0.1
+                    }
                 },
-                timeout=120,
+                timeout=120
             )
 
             response.raise_for_status()
@@ -279,7 +286,7 @@ def chat(request: ChatRequest):
             except ValueError:
                 raise HTTPException(
                     status_code=502,
-                    detail="Ollama returned an invalid JSON response.",
+                    detail="Ollama returned an invalid JSON response."
                 )
 
             assistant_message = data.get("message")
@@ -287,15 +294,18 @@ def chat(request: ChatRequest):
             if not isinstance(assistant_message, dict):
                 raise HTTPException(
                     status_code=502,
-                    detail="Ollama returned an invalid assistant message.",
+                    detail="Ollama returned an invalid assistant message."
                 )
 
             tool_calls = assistant_message.get("tool_calls") or []
 
-            # If no tools are requested, return the answer.
             if not tool_calls:
+                answer = assistant_message.get("content", "")
 
-                answer = assistant_message.get("content", "").strip()
+                if not isinstance(answer, str):
+                    answer = ""
+
+                answer = answer.strip()
 
                 if not answer:
                     answer = (
@@ -305,25 +315,21 @@ def chat(request: ChatRequest):
 
                 return {
                     "answer": answer,
-                    "model": OLLAMA_MODEL,
+                    "model": OLLAMA_MODEL
                 }
 
-            # Add the assistant tool-call message.
             messages.append(assistant_message)
 
-            # Execute only allow-listed hardware inspection tools.
             for call in tool_calls:
-
                 function_data = call.get("function", {})
                 tool_name = function_data.get("name", "")
 
                 result = run_tool(tool_name)
 
-                # Ollama expects tool_name in tool responses.
                 messages.append({
                     "role": "tool",
                     "tool_name": tool_name,
-                    "content": json.dumps(result),
+                    "content": json.dumps(result, default=str)
                 })
 
         return {
@@ -332,36 +338,35 @@ def chat(request: ChatRequest):
                 "but the model requested too many inspection steps. "
                 "Please ask a more specific question."
             ),
-            "model": OLLAMA_MODEL,
+            "model": OLLAMA_MODEL
         }
 
     except requests.ConnectionError:
         raise HTTPException(
             status_code=503,
-            detail="Ollama is not reachable. Check the Ollama service.",
+            detail="Ollama is not reachable. Check the Ollama service."
         )
 
     except requests.Timeout:
         raise HTTPException(
             status_code=504,
-            detail="The AI model took too long to respond. Please try again.",
+            detail="The AI model took too long to respond. Please try again."
         )
 
     except requests.HTTPError as exc:
-        status_code = 502
-
-        if exc.response is not None:
-            detail = exc.response.text[:1000] or str(exc)
-        else:
-            detail = str(exc)
+        detail = (
+            exc.response.text[:1000]
+            if exc.response is not None
+            else str(exc)
+        )
 
         raise HTTPException(
-            status_code=status_code,
-            detail=f"Ollama returned an HTTP error: {detail}",
+            status_code=502,
+            detail=f"Ollama returned an HTTP error: {detail}"
         )
 
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Could not communicate with Ollama: {exc}",
+            detail=f"Could not communicate with Ollama: {exc}"
         )
