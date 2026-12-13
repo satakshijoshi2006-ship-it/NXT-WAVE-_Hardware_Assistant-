@@ -26,40 +26,49 @@ function addMessage(role, content) {
 }
 
 async function askQuestion(question) {
-  const text = question.trim();
-  if (!text || sendBtn.disabled) return;
+  
+const response = await fetch("/api/chat", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    message: text,
+    history: history.slice(0, -1)
+  })
+});
 
-  addMessage("user", text);
-  history.push({ role: "user", content: text });
-  inputEl.value = "";
-  inputEl.style.height = "auto";
-  sendBtn.disabled = true;
+const responseText = await response.text();
 
-  const typing = document.createElement("div");
-  typing.className = "typing";
-  typing.textContent = "Checking the available hardware information…";
-  messagesEl.appendChild(typing);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+if (!responseText.trim()) {
+  throw new Error(
+    `The backend returned an empty response (HTTP ${response.status}). Check Render logs.`
+  );
+}
 
-  try {
-    const response = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, history: history.slice(0, -1) })
-    });
-    const data = await response.json();
-    typing.remove();
-    if (!response.ok) throw new Error(data.detail || "The request could not be completed.");
-    addMessage("assistant", data.answer || "No answer was returned.");
-    history.push({ role: "assistant", content: data.answer || "" });
-  } catch (error) {
-    typing.remove();
-    addMessage("assistant", `I couldn't complete that request. ${error.message}`);
-    history.pop();
-  } finally {
-    sendBtn.disabled = false;
-    inputEl.focus();
-  }
+let data;
+
+try {
+  data = JSON.parse(responseText);
+} catch {
+  throw new Error(
+    `The backend returned an invalid response (HTTP ${response.status}).`
+  );
+}
+
+typing.remove();
+
+if (!response.ok) {
+  throw new Error(
+    data.detail || "The request could not be completed."
+  );
+}
+
+if (!data.answer) {
+  throw new Error("The AI did not return an answer.");
+}
+
+addMessage("assistant", data.answer);
+history.push({ role: "assistant", content: data.answer });
+
 }
 
 document.getElementById("chatForm").addEventListener("submit", event => {
