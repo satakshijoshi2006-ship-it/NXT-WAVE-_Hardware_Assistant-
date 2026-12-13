@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101b31">
+  <title>NXT WAVE | Hardware QA Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#overview" aria-label="NXT WAVE home">
+        <img class="brand-logo" src="/static/nxt-wave-logo.webp" alt="NXT WAVE">
+      </a>
+      <nav class="side-nav">
+        <a class="nav-link active" href="#overview"><span class="nav-icon">▦</span><span>Hardware Assistant</span></a>
+        <a class="nav-link" href="#hardware"><span class="nav-icon">⌘</span><span>Device Information</span></a>
+        <a class="nav-link" href="#assistant"><span class="nav-icon">✧</span><span>AI Assistant</span></a>
+      </nav>
+    </aside>
+
+    <div class="main-panel">
+      <header class="topbar" aria-label="NXT WAVE Hardware Assistant"></header>
+
+      <main id="overview">
+        <section class="intro">
+          <div><h1>Hardware Assistant</h1></div>
+          <button class="button button-primary" id="refreshBtn" type="button"><span class="refresh-icon">↻</span> Refresh details</button>
+        </section>
+
+        <section class="hardware-section panel-card" id="hardware" aria-labelledby="hardwareHeading">
+          <div class="section-heading"><div><div class="section-kicker"></div><h2 id="hardwareHeading">Device Information</h2></div></div>
+          <div class="hardware-grid">
+            <article class="hardware-card cpu-card"><div class="card-top"><span class="card-icon">⌘</span><span class="card-label">PROCESSOR</span><span class="card-index">01</span></div><p class="card-value" id="cpuValue">Checking…</p><p class="card-detail" id="cpuSub">Processor details will appear here.</p><div class="card-accent"></div></article>
+            <article class="hardware-card ram-card"><div class="card-top"><span class="card-icon">▤</span><span class="card-label">MEMORY</span><span class="card-index">02</span></div><p class="card-value" id="ramValue">Checking…</p><p class="card-detail" id="ramSub">Memory visible to the operating system.</p><div class="card-accent"></div></article>
+            <article class="hardware-card disk-card"><div class="card-top"><span class="card-icon">▣</span><span class="card-label">STORAGE</span><span class="card-index">03</span></div><p class="card-value" id="diskValue">Checking…</p><p class="card-detail" id="diskSub">Detected storage devices.</p><div class="card-accent"></div></article>
+            <article class="hardware-card gpu-card"><div class="card-top"><span class="card-icon">◈</span><span class="card-label">GRAPHICS</span><span class="card-index">04</span></div><p class="card-value" id="gpuValue">Checking…</p><p class="card-detail" id="gpuSub">Graphics device information.</p><div class="card-accent"></div></article>
+          </div>
+        </section>
+
+        <section class="assistant-section panel-card" id="assistant" aria-labelledby="assistantHeading">
+          <div class="assistant-header"><div class="assistant-heading-main"><span class="assistant-orb">✧</span><div><h2 id="assistantHeading">NXT WAVE AI ASSISTANT</h2></div></div></div>
+          <div class="chat-area" id="messages" aria-live="polite">
+            <div class="welcome" id="welcome">
+              <p class="welcome-title">What can I help you explore?</p><p class="welcome-copy">Choose a suggested question or type your own to get started.</p>
+              <div class="suggestions">
+                <button type="button" data-question="How much RAM do I have?"><span>▤</span> How much RAM do I have?</button>
+                <button type="button" data-question="Tell me about my processor."><span>⌘</span> What processor do I have?</button>
+                <button type="button" data-question="Is my storage NVMe or SATA?"><span>▣</span> Is my storage NVMe or SATA?</button>
+                <button type="button" data-question="What graphics device is installed?"><span>◈</span> Which graphics device do I have?</button>
+                <button type="button" data-question="Can I upgrade my RAM?"><span>↗</span> Can I upgrade my RAM?</button>
+              </div>
+            </div>
+          </div>
+          <form class="composer" id="chatForm"><label class="visually-hidden" for="questionInput">Your hardware question</label><textarea id="questionInput" rows="1" placeholder="Ask anything about your hardware…" required maxlength="2000"></textarea><button class="send-button" type="submit" id="sendBtn" aria-label="Send question"><span>Send</span><b>➤</b></button></form>
+          <p class="composer-help"><span>↵</span> Enter to send <i>·</i> Shift + Enter for a new line</p>
+        </section>
+        <footer><span>NXT WAVE ASSESSMENT-2</span></footer>
+      </main>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
