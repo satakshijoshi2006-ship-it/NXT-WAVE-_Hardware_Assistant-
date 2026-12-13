@@ -1,4 +1,4 @@
-
+```yaml
 name: Deploy Hardware Assistant to GitHub Pages
 
 on:
@@ -26,10 +26,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Prepare Website
         run: |
@@ -37,11 +37,12 @@ jobs:
           cp -r static/* public/static/
           cp static/index.html public/index.html
           touch public/.nojekyll
+
       - name: Upload Website
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
 
       - name: Deploy Website
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
