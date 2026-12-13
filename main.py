@@ -22,26 +22,12 @@ from hardware import (
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
-OLLAMA_URL = os.getenv(
-    "OLLAMA_URL",
-    "http://localhost:11434"
-).rstrip("/")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "smollm2:135m")
 
-OLLAMA_MODEL = os.getenv(
-    "OLLAMA_MODEL",
-    "llama3.2:1b"
-)
+app = FastAPI(title="Hardware Q&A Assistant", version="1.0.0")
 
-app = FastAPI(
-    title="Hardware Q&A Assistant",
-    version="1.0.0"
-)
-
-app.mount(
-    "/static",
-    StaticFiles(directory=STATIC_DIR),
-    name="static"
-)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 class ChatRequest(BaseModel):
@@ -49,143 +35,62 @@ class ChatRequest(BaseModel):
     history: list[dict[str, Any]] = Field(default_factory=list)
 
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "get_memory_info",
-            "description": "Inspect installed RAM and operating-system memory usage.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_cpu_info",
-            "description": "Inspect processor model, cores, threads and architecture.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_storage_info",
-            "description": "Inspect storage devices and identify NVMe/SATA/other transport when available.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_gpu_info",
-            "description": "Inspect graphics devices using PCI information.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_motherboard_memory_info",
-            "description": "Inspect motherboard and DIMM slot information.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_all_hardware",
-            "description": "Inspect CPU, memory, storage, GPU and motherboard memory details.",
-            "parameters": {
-                "type": "object",
-                "properties": {},
-                "required": []
-            }
-        }
-    }
-]
+def get_relevant_hardware(question: str) -> dict[str, Any]:
+    text = question.lower()
 
+    if any(word in text for word in ["cpu", "processor", "core", "thread", "architecture"]):
+        return {"cpu": get_cpu_info()}
 
-TOOL_FUNCTIONS = {
-    "get_memory_info": get_memory_info,
-    "get_cpu_info": get_cpu_info,
-    "get_storage_info": get_storage_info,
-    "get_gpu_info": get_gpu_info,
-    "get_motherboard_memory_info": get_motherboard_memory_info,
-    "get_all_hardware": get_all_hardware
-}
-
-
-SYSTEM_PROMPT = """
-You are a careful Linux hardware assistant.
-
-You MUST call the relevant hardware inspection tool before answering
-questions about this machine.
-
-Never guess hardware specifications.
-Use only facts returned by the inspection tools.
-
-If a field is missing, permission denied, or unavailable,
-clearly explain that to the user.
-
-Do not claim that a device is upgradeable unless the collected data supports it.
-
-For RAM upgrade questions, distinguish:
-- Installed RAM
-- Detected memory slots
-- Empty slots
-- Maximum motherboard memory capacity
-
-If maximum capacity is unavailable, explain that it cannot be confirmed.
-
-Explain technical terms in plain language.
-Keep answers useful and concise.
-
-Only call the provided tools.
-Never request or execute arbitrary shell commands.
-
-For follow-up questions, use conversation context,
-but re-inspect hardware when needed.
-"""
-
-
-def run_tool(name: str) -> dict[str, Any]:
-    function = TOOL_FUNCTIONS.get(name)
-
-    if function is None:
-        return {"error": "Tool is not allow-listed."}
-
-    try:
-        result = function()
-
-        if isinstance(result, dict):
-            return result
-
-        return {"result": result}
-
-    except Exception as exc:
+    if any(word in text for word in ["ram", "memory", "dimm"]):
         return {
-            "error": f"Inspection failed: {type(exc).__name__}: {exc}"
+            "memory": get_memory_info(),
+            "motherboard_memory": get_motherboard_memory_info()
         }
+
+    if any(word in text for word in ["storage", "disk", "ssd", "hdd", "nvme"]):
+        return {"storage": get_storage_info()}
+
+    if any(word in text for word in ["gpu", "graphics", "graphic card", "display"]):
+        return {"gpu": get_gpu_info()}
+
+    if any(word in text for word in ["motherboard", "upgrade", "compatible", "slot"]):
+        return get_all_hardware()
+
+    return get_all_hardware()
+
+
+def create_prompt(question: str, history: list[dict[str, Any]], hardware: dict[str, Any]) -> str:
+    conversation = []
+
+    for item in history[-4:]:
+        role = item.get("role")
+        content = item.get("content", "")
+
+        if role in ("user", "assistant") and isinstance(content, str):
+            conversation.append(f"{role.upper()}: {content[:500]}")
+
+    history_text = "\n".join(conversation)
+
+    return f"""You are a hardware question-answering assistant.
+
+Answer using only the hardware information provided below.
+Never invent specifications or claim unavailable information is known.
+If a value is missing, say that it is unavailable.
+Explain technical terms in simple language.
+Keep the answer concise and useful.
+For upgrade questions, distinguish installed memory, detected slots and maximum supported capacity.
+Do not claim compatibility unless the supplied information proves it.
+
+HARDWARE INFORMATION:
+{json.dumps(hardware, default=str)}
+
+CONVERSATION:
+{history_text}
+
+USER QUESTION:
+{question}
+
+ANSWER:"""
 
 
 @app.get("/")
@@ -196,23 +101,25 @@ def home():
 @app.get("/api/health")
 def health():
     try:
-        response = requests.get(
-            f"{OLLAMA_URL}/api/tags",
-            timeout=5
-        )
-
+        response = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
         response.raise_for_status()
+        models = response.json().get("models", [])
+        model_available = any(
+            item.get("name", "").split(":")[0] == OLLAMA_MODEL.split(":")[0]
+            for item in models
+        )
 
         return {
             "status": "ok",
             "ollama_connected": True,
             "model": OLLAMA_MODEL,
-            "detail": "Ollama connected"
+            "model_available": model_available,
+            "detail": "Ollama connected" if model_available else "Ollama connected, configured model not found"
         }
 
     except requests.RequestException as exc:
         return {
-            "status": "ok",
+            "status": "error",
             "ollama_connected": False,
             "model": OLLAMA_MODEL,
             "detail": str(exc)
@@ -223,12 +130,8 @@ def health():
 def system_summary():
     try:
         return get_all_hardware()
-
     except Exception as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Hardware inspection failed: {exc}"
-        )
+        raise HTTPException(status_code=500, detail=f"Hardware inspection failed: {exc}")
 
 
 @app.post("/api/chat")
@@ -236,115 +139,48 @@ def chat(request: ChatRequest):
     user_text = request.message.strip()
 
     if not user_text:
-        raise HTTPException(
-            status_code=400,
-            detail="Please enter a question."
-        )
-
-    messages = [
-        {
-            "role": "system",
-            "content": SYSTEM_PROMPT
-        }
-    ]
-
-    for item in request.history[-10:]:
-        role = item.get("role")
-        content = item.get("content", "")
-
-        if role in ("user", "assistant") and isinstance(content, str):
-            messages.append({
-                "role": role,
-                "content": content[:2000]
-            })
-
-    messages.append({
-        "role": "user",
-        "content": user_text
-    })
+        raise HTTPException(status_code=400, detail="Please enter a question.")
 
     try:
-        for _ in range(5):
-            response = requests.post(
-                f"{OLLAMA_URL}/api/chat",
-                json={
-                    "model": OLLAMA_MODEL,
-                    "messages": messages,
-                    "tools": TOOLS,
-                    "stream": False,
-                    "options": {
-                        "temperature": 0.1
-                    }
-                },
-                timeout=120
+        hardware = get_relevant_hardware(user_text)
+        prompt = create_prompt(user_text, request.history, hardware)
+
+        response = requests.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": OLLAMA_MODEL,
+                "prompt": prompt,
+                "stream": False,
+                "keep_alive": 0,
+                "options": {
+                    "temperature": 0.1,
+                    "num_ctx": 1024,
+                    "num_predict": 160,
+                    "num_thread": 2
+                }
+            },
+            timeout=(5, 100)
+        )
+
+        response.raise_for_status()
+        data = response.json()
+        answer = data.get("response", "").strip()
+
+        if not answer:
+            raise HTTPException(
+                status_code=502,
+                detail="The AI model returned an empty answer. Please try again."
             )
 
-            response.raise_for_status()
-
-            try:
-                data = response.json()
-            except ValueError:
-                raise HTTPException(
-                    status_code=502,
-                    detail="Ollama returned an invalid JSON response."
-                )
-
-            assistant_message = data.get("message")
-
-            if not isinstance(assistant_message, dict):
-                raise HTTPException(
-                    status_code=502,
-                    detail="Ollama returned an invalid assistant message."
-                )
-
-            tool_calls = assistant_message.get("tool_calls") or []
-
-            if not tool_calls:
-                answer = assistant_message.get("content", "")
-
-                if not isinstance(answer, str):
-                    answer = ""
-
-                answer = answer.strip()
-
-                if not answer:
-                    answer = (
-                        "I couldn't produce an answer from the "
-                        "available hardware information. Please try again."
-                    )
-
-                return {
-                    "answer": answer,
-                    "model": OLLAMA_MODEL
-                }
-
-            messages.append(assistant_message)
-
-            for call in tool_calls:
-                function_data = call.get("function", {})
-                tool_name = function_data.get("name", "")
-
-                result = run_tool(tool_name)
-
-                messages.append({
-                    "role": "tool",
-                    "tool_name": tool_name,
-                    "content": json.dumps(result, default=str)
-                })
-
         return {
-            "answer": (
-                "I gathered the available hardware information, "
-                "but the model requested too many inspection steps. "
-                "Please ask a more specific question."
-            ),
+            "answer": answer,
             "model": OLLAMA_MODEL
         }
 
     except requests.ConnectionError:
         raise HTTPException(
             status_code=503,
-            detail="Ollama is not reachable. Check the Ollama service."
+            detail="Ollama is not reachable. Please try again shortly."
         )
 
     except requests.Timeout:
@@ -354,12 +190,7 @@ def chat(request: ChatRequest):
         )
 
     except requests.HTTPError as exc:
-        detail = (
-            exc.response.text[:1000]
-            if exc.response is not None
-            else str(exc)
-        )
-
+        detail = exc.response.text[:1000] if exc.response is not None else str(exc)
         raise HTTPException(
             status_code=502,
             detail=f"Ollama returned an HTTP error: {detail}"
