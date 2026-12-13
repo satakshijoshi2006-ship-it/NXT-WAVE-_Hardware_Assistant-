@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-# Commands are fixed in this file. No user input is ever passed to a shell.
+
 TIMEOUT_SECONDS = 8
 
 
